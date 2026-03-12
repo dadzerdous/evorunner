@@ -2,236 +2,229 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Evolution Runner | SingleFrameGames 0.0.02</title>
+    <title>Evolution Side-Scroller | SingleFrameGames</title>
     <style>
-        body { margin: 0; overflow: hidden; font-family: 'Courier New', Courier, monospace; background: #000; }
-        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; background: rgba(0,0,0,0.9); z-index: 10; }
-        #game-hud { position: absolute; top: 20px; left: 20px; color: cyan; font-size: 20px; display: none; text-shadow: 2px 2px #000; pointer-events: none; }
-        .menu-btn { background: none; border: 2px solid cyan; color: cyan; padding: 15px 40px; margin: 10px; cursor: pointer; font-size: 1.2rem; transition: 0.3s; width: 280px; }
-        .menu-btn:hover { background: cyan; color: black; box-shadow: 0 0 20px cyan; }
-        #shop-ui { display: none; text-align: center; }
-        footer { position: absolute; bottom: 20px; font-size: 0.9rem; color: #666; }
-        footer a { color: cyan; text-decoration: none; }
+        body { margin: 0; background: #111; color: white; font-family: 'Courier New', monospace; overflow: hidden; }
+        canvas { display: block; background: linear-gradient(#001, #003); }
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); z-index: 10; }
+        .hud { position: absolute; top: 20px; left: 20px; color: #0ff; font-size: 20px; pointer-events: none; }
+        .btn { background: none; border: 2px solid #0ff; color: #0ff; padding: 15px 30px; margin: 10px; cursor: pointer; font-size: 1.1rem; width: 280px; }
+        .btn:hover { background: #0ff; color: #000; box-shadow: 0 0 15px #0ff; }
+        #shop { display: none; text-align: center; }
+        footer { position: absolute; bottom: 15px; font-size: 0.8rem; }
+        footer a { color: #0ff; text-decoration: none; }
     </style>
 </head>
 <body>
 
-    <div id="game-hud">Tokens: <span id="token-count">0</span> | Speed: <span id="speed-stat">1.0</span></div>
+<div id="hud" class="hud" style="display:none;">Tokens: <span id="tokenCount">0</span> | Speed: <span id="speedVal">1</span></div>
 
-    <div id="ui-layer">
-        <div id="main-menu">
-            <h1 style="font-size: 3.5rem; color: cyan; text-shadow: 0 0 15px cyan; margin-bottom: 10px;">EVOLUTION RUNNER</h1>
-            <button class="menu-btn" onclick="startGame()">NEW GAME</button>
-            <button class="menu-btn" onclick="alert('No save found')">CONTINUE</button>
-            <button class="menu-btn" onclick="location.reload()">RESET</button>
-            <button class="menu-btn" onclick="alert('A/D or Arrows to Steer. Space to Jump.')">OPTIONS</button>
-        </div>
-        
-        <div id="shop-ui">
-            <h2 id="death-msg" style="color:red; font-size: 2rem;">FALLEN</h2>
-            <p id="token-display" style="font-size: 1.5rem;">Tokens: 0</p>
-            <button class="menu-btn" onclick="upgradeSpeed()">+ SPEED (5 Tokens)</button>
-            <button id="leg-btn" class="menu-btn" onclick="upgradeLegs()">EVOLVE LEGS (20 Tokens)</button>
-            <br>
-            <button class="menu-btn" style="border-color:white; color:white;" onclick="startGame()">START RUN</button>
-        </div>
-
-        <footer>
-            SINGLEFRAMEGAMES | <a href="mailto:singleframegames@gmail.com">SINGLEFRAMEGAMES@GMAIL.COM</a>
-        </footer>
+<div id="ui">
+    <div id="menu">
+        <h1 style="color:#0ff; text-shadow: 0 0 10px #0ff;">EVOLUTION SIDE-SCROLLER</h1>
+        <button class="btn" onclick="initGame()">NEW GAME</button>
+        <button class="btn" onclick="alert('No save found')">CONTINUE</button>
+        <button class="btn" onclick="location.reload()">RESET</button>
+        <footer>SINGLEFRAMEGAMES | <a href="mailto:singleframegames@gmail.com">SINGLEFRAMEGAMES@GMAIL.COM</a></footer>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script>
-        let scene, camera, renderer, player, clock;
-        let tokens = 0;
-        let moveSpeed = 0.15;
-        let canJump = false;
-        let velocityY = 0;
-        let isGrounded = true;
-        const gravity = -0.012;
-        let gameActive = false;
-        let chunks = [];
-        const keys = {};
+    <div id="shop">
+        <h2 style="color:red;">WIPE OUT</h2>
+        <p id="totalTokens">Tokens: 0</p>
+        <button class="btn" onclick="upgradeSpeed()">+ SPEED (5 Tokens)</button>
+        <button id="legBtn" class="btn" onclick="upgradeLegs()">EVOLVE LEGS (20 Tokens)</button>
+        <br>
+        <button class="btn" style="border-color:#fff; color:#fff;" onclick="initGame()">RUN AGAIN</button>
+    </div>
+</div>
 
-        window.onkeydown = (e) => keys[e.code] = true;
-        window.onkeyup = (e) => keys[e.code] = false;
+<canvas id="gameCanvas"></canvas>
 
-        function init() {
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x020205);
-            scene.fog = new THREE.Fog(0x020205, 15, 60);
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let tokens = 0;
+    let speedLevel = 1;
+    let hasLegs = false;
+    let gameActive = false;
 
-            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-            renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            document.body.appendChild(renderer.domElement);
+    // Player Object
+    const player = {
+        x: 100, y: 0, r: 20,
+        vx: 0, vy: 0,
+        rotation: 0,
+        grounded: false
+    };
 
-            const light = new THREE.PointLight(0xffffff, 1, 100);
-            light.position.set(0, 10, 0);
-            scene.add(light);
-            scene.add(new THREE.AmbientLight(0x333333));
+    let platforms = [];
+    let collectibles = [];
+    let cameraX = 0;
+    const gravity = 0.5;
 
-            const geo = new THREE.SphereGeometry(0.5, 24, 24);
-            const mat = new THREE.MeshPhongMaterial({ color: 0x00ffff, wireframe: true });
-            player = new THREE.Mesh(geo, mat);
-            player.position.y = 1;
-            scene.add(player);
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.onresize = resize;
+    resize();
 
-            for(let i=0; i<15; i++) spawnChunk(i * -10, i < 3); 
-            animate();
-        }
+    function initGame() {
+        document.getElementById('ui').style.display = 'none';
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('shop').style.display = 'none';
+        document.getElementById('hud').style.display = 'block';
+        
+        player.y = canvas.height / 2;
+        player.vx = 2 + (speedLevel * 0.5);
+        player.vy = 0;
+        cameraX = 0;
+        platforms = [];
+        collectibles = [];
+        
+        // Initial Floor
+        for(let i=0; i<5; i++) spawnPlatform(i * 400);
+        
+        gameActive = true;
+        requestAnimationFrame(gameLoop);
+    }
 
-        function spawnChunk(zPos, forceFloor = false) {
-            const isPit = !forceFloor && Math.random() > 0.75;
-            const group = new THREE.Group();
-            group.userData.isPit = isPit;
+    function spawnPlatform(x) {
+        const width = 300 + Math.random() * 200;
+        const y = canvas.height - 100 - (Math.random() * 150);
+        const isRamp = Math.random() > 0.7;
+        
+        platforms.push({ x, y, w: width, h: 50, isRamp });
+        
+        // Spawn Token
+        collectibles.push({ x: x + width/2, y: y - 50, gathered: false });
+    }
 
-            if (!isPit) {
-                const floor = new THREE.Mesh(
-                    new THREE.BoxGeometry(8, 0.5, 10),
-                    new THREE.MeshPhongMaterial({ color: 0x111111 })
-                );
-                group.add(floor);
+    function upgradeSpeed() {
+        if(tokens >= 5) { tokens -= 5; speedLevel++; updateUI(); }
+    }
 
-                // Add Tokens
-                if(Math.random() > 0.4) {
-                    const token = new THREE.Mesh(
-                        new THREE.OctahedronGeometry(0.3),
-                        new THREE.MeshBasicMaterial({ color: 0xffd700 })
-                    );
-                    token.position.set((Math.random()-0.5)*6, 1, (Math.random()-0.5)*8);
-                    token.userData.isToken = true;
-                    group.add(token);
+    function upgradeLegs() {
+        if(tokens >= 20 && !hasLegs) { tokens -= 20; hasLegs = true; updateUI(); document.getElementById('legBtn').innerText = "LEGS: EQUIPPED"; }
+    }
+
+    function updateUI() {
+        document.getElementById('tokenCount').innerText = tokens;
+        document.getElementById('totalTokens').innerText = "Tokens: " + tokens;
+        document.getElementById('speedVal').innerText = speedLevel;
+    }
+
+    const keys = {};
+    window.onkeydown = e => keys[e.code] = true;
+    window.onkeyup = e => keys[e.code] = false;
+
+    function gameLoop() {
+        if(!gameActive) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Physics
+        player.vy += gravity;
+        player.y += player.vy;
+        player.x += player.vx;
+        player.rotation += player.vx * 0.05;
+        
+        cameraX = player.x - 100;
+        
+        player.grounded = false;
+        platforms.forEach(p => {
+            // Collision Detection
+            if(player.x + player.r > p.x && player.x - player.r < p.x + p.w) {
+                let floorY = p.y;
+                if(p.isRamp) {
+                    // Simple Ramp Logic
+                    let relX = (player.x - p.x) / p.w;
+                    floorY = p.y - (relX * 60);
                 }
-            } else if (!canJump) {
-                // Ramp Logic (Fixed rotation to point UP)
-                const ramp = new THREE.Mesh(
-                    new THREE.BoxGeometry(4, 0.5, 6),
-                    new THREE.MeshPhongMaterial({ color: 0x333333 })
-                );
-                ramp.position.set(0, 0.5, 4);
-                ramp.rotation.x = -0.4; // Points upward
-                group.add(ramp);
+                
+                if(player.y + player.r > floorY && player.y < floorY + p.h) {
+                    player.y = floorY - player.r;
+                    player.vy = p.isRamp ? -2 : 0; // Pop up slightly on ramps
+                    player.grounded = true;
+                }
             }
+        });
 
-            group.position.z = zPos;
-            scene.add(group);
-            chunks.push(group);
+        // Jump (Legs only)
+        if(hasLegs && keys['Space'] && player.grounded) {
+            player.vy = -12;
+            player.grounded = false;
         }
 
-        function startGame() {
-            document.getElementById('ui-layer').style.display = 'none';
-            document.getElementById('main-menu').style.display = 'none';
-            document.getElementById('shop-ui').style.display = 'none';
-            document.getElementById('game-hud').style.display = 'block';
-            
-            player.position.set(0, 1, 0);
-            velocityY = 0;
-            gameActive = true;
+        // Collect tokens
+        collectibles.forEach(c => {
+            if(!c.gathered && Math.hypot(player.x - c.x, player.y - c.y) < 30) {
+                c.gathered = true;
+                tokens++;
+                updateUI();
+            }
+        });
+
+        // Infinite World Gen
+        if(platforms[platforms.length-1].x < player.x + canvas.width) {
+            spawnPlatform(platforms[platforms.length-1].x + 400 + Math.random() * 100);
         }
 
-        function gameOver() {
+        // Draw World
+        ctx.save();
+        ctx.translate(-cameraX, 0);
+        
+        platforms.forEach(p => {
+            ctx.fillStyle = p.isRamp ? '#555' : '#222';
+            ctx.beginPath();
+            if(p.isRamp) {
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x + p.w, p.y - 60);
+                ctx.lineTo(p.x + p.w, p.y + p.h);
+                ctx.lineTo(p.x, p.y + p.h);
+            } else {
+                ctx.rect(p.x, p.y, p.w, p.h);
+            }
+            ctx.fill();
+        });
+
+        collectibles.forEach(c => {
+            if(!c.gathered) {
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 8, 0, Math.PI*2);
+                ctx.fill();
+            }
+        });
+
+        // Draw Player
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.rotation);
+        ctx.strokeStyle = hasLegs ? '#f0f' : '#0ff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        // Draw Legs if evolved
+        if(hasLegs) {
+            ctx.rotate(-player.rotation); // Keep legs vertical-ish
+            ctx.fillStyle = '#f0f';
+            let walk = Math.sin(Date.now() * 0.01) * 10;
+            ctx.fillRect(-10, 15, 5, 10 + walk);
+            ctx.fillRect(5, 15, 5, 10 - walk);
+        }
+        ctx.restore();
+
+        // Game Over
+        if(player.y > canvas.height) {
             gameActive = false;
-            document.getElementById('ui-layer').style.display = 'flex';
-            document.getElementById('shop-ui').style.display = 'block';
-            document.getElementById('token-display').innerText = "Tokens: " + tokens;
+            document.getElementById('ui').style.display = 'flex';
+            document.getElementById('shop').style.display = 'block';
+        } else {
+            requestAnimationFrame(gameLoop);
         }
-
-        function upgradeSpeed() {
-            if (tokens >= 5) {
-                tokens -= 5;
-                moveSpeed += 0.04;
-                updateHUD();
-            }
-        }
-
-        function upgradeLegs() {
-            if (tokens >= 20 && !canJump) {
-                tokens -= 20;
-                canJump = true;
-                player.material.wireframe = false;
-                player.material.color.setHex(0xff00ff);
-                document.getElementById('leg-btn').innerText = "LEGS: MAXED";
-                updateHUD();
-            }
-        }
-
-        function updateHUD() {
-            document.getElementById('token-count').innerText = tokens;
-            document.getElementById('speed-stat').innerText = (moveSpeed * 10).toFixed(1);
-            document.getElementById('token-display').innerText = "Tokens: " + tokens;
-        }
-
-        function animate() {
-            requestAnimationFrame(animate);
-            if (!gameActive) return;
-
-            // 1. Forward Movement
-            player.position.z -= moveSpeed;
-            
-            // 2. Lateral Control (Moves PLAYER, not Camera)
-            if (keys['ArrowLeft'] || keys['KeyA']) player.position.x -= 0.12;
-            if (keys['ArrowRight'] || keys['KeyD']) player.position.x += 0.12;
-            player.position.x = Math.max(-3.5, Math.min(3.5, player.position.x));
-
-            // 3. Camera (Follows player but stays steady)
-            camera.position.z = player.position.z + 8;
-            camera.position.x = 0; 
-            camera.lookAt(0, 0, player.position.z - 5);
-
-            // 4. Physics & Pits
-            let currentChunk = chunks.find(c => Math.abs(c.position.z - player.position.z) < 5);
-            let onGround = currentChunk && !currentChunk.userData.isPit;
-
-            if (onGround || player.position.y > 1) {
-                velocityY += gravity;
-            } else if (!onGround && player.position.y <= 1.1) {
-                // Falling into a pit
-                velocityY += gravity;
-            }
-
-            player.position.y += velocityY;
-
-            // Ground Snap
-            if (onGround && player.position.y < 1) {
-                player.position.y = 1;
-                velocityY = 0;
-                isGrounded = true;
-            }
-
-            // 5. JUMP (Only if evolved)
-            if (canJump && keys['Space'] && isGrounded) {
-                velocityY = 0.25;
-                isGrounded = false;
-            }
-
-            if (player.position.y < -10) gameOver();
-
-            // 6. Token Pickup
-            if (currentChunk) {
-                currentChunk.children.forEach(obj => {
-                    if (obj.userData.isToken) {
-                        let worldPos = new THREE.Vector3();
-                        obj.getWorldPosition(worldPos);
-                        if (player.position.distanceTo(worldPos) < 1) {
-                            currentChunk.remove(obj);
-                            tokens++;
-                            updateHUD();
-                        }
-                    }
-                });
-            }
-
-            // 7. Infinite Track
-            if (player.position.z < chunks[chunks.length-8].position.z) {
-                spawnChunk(chunks[chunks.length-1].position.z - 10);
-            }
-
-            renderer.render(scene, camera);
-        }
-
-        init();
-    </script>
+    }
+</script>
 </body>
 </html>
